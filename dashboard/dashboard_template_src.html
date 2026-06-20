@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>NIDS Operations Console</title>
+<style>
+  :root{
+    --bg:#0a0e0f;
+    --panel:#10171a;
+    --panel-2:#141d20;
+    --line:#1f2c30;
+    --text:#d7e3e0;
+    --muted:#5e7a78;
+    --accent:#3ef0c5;
+    --accent-dim:#1d6b58;
+    --low:#3a7ca5;
+    --medium:#e3b341;
+    --high:#e3793f;
+    --critical:#ef4a5e;
+    --mono: "IBM Plex Mono","SFMono-Regular",Consolas,monospace;
+    --sans: "Inter","Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--sans);}
+  body{padding:28px 32px 60px;}
+
+  /* ---------- Header ---------- */
+  .topbar{
+    display:flex;justify-content:space-between;align-items:flex-end;
+    border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:24px;
+  }
+  .brand{display:flex;align-items:center;gap:14px;}
+  .brand-mark{
+    width:34px;height:34px;border:1.5px solid var(--accent);border-radius:3px;
+    display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:700;
+    box-shadow:0 0 14px rgba(62,240,197,0.18);
+  }
+  .brand h1{font-size:17px;letter-spacing:0.04em;margin:0;font-weight:600;}
+  .brand p{margin:2px 0 0;font-size:11.5px;color:var(--muted);font-family:var(--mono);letter-spacing:0.02em;}
+  .status-pill{
+    font-family:var(--mono);font-size:11px;color:var(--accent);
+    border:1px solid var(--accent-dim);background:rgba(62,240,197,0.06);
+    padding:6px 12px;border-radius:20px;display:flex;align-items:center;gap:8px;
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 8px var(--accent);animation:pulse 1.8s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.35;}}
+
+  /* ---------- KPI row ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:26px;}
+  .kpi{
+    background:var(--panel);border:1px solid var(--line);border-radius:6px;
+    padding:16px 18px;position:relative;overflow:hidden;
+  }
+  .kpi .label{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;
+    letter-spacing:0.08em;color:var(--muted);margin-bottom:8px;}
+  .kpi .value{font-family:var(--mono);font-size:30px;font-weight:600;line-height:1;}
+  .kpi.crit .value{color:var(--critical);}
+  .kpi.high .value{color:var(--high);}
+  .kpi.med .value{color:var(--medium);}
+  .kpi.low .value{color:var(--low);}
+  .kpi.blocked .value{color:var(--accent);}
+  .kpi .sub{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:6px;}
+
+  /* ---------- Main grid ---------- */
+  .grid{display:grid;grid-template-columns:1.6fr 1fr;gap:18px;}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin-bottom:18px;}
+  .panel h2{font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);
+    font-family:var(--mono);margin:0 0 14px;display:flex;justify-content:space-between;align-items:center;}
+  .panel h2 span.tag{color:var(--accent);font-size:10px;border:1px solid var(--accent-dim);
+    padding:2px 7px;border-radius:10px;background:rgba(62,240,197,0.05);}
+
+  /* timeline chart */
+  #timelineChart{width:100%;height:140px;display:block;}
+
+  /* severity bars */
+  .sev-bars{display:flex;flex-direction:column;gap:10px;}
+  .sev-row{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11px;}
+  .sev-row .name{width:64px;color:var(--muted);}
+  .sev-row .bar-track{flex:1;height:8px;background:var(--panel-2);border-radius:4px;overflow:hidden;}
+  .sev-row .bar-fill{height:100%;border-radius:4px;}
+  .sev-row .count{width:30px;text-align:right;}
+
+  /* top attackers */
+  table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11.5px;}
+  th{text-align:left;color:var(--muted);font-weight:500;text-transform:uppercase;
+    font-size:10px;letter-spacing:0.06em;padding:6px 8px;border-bottom:1px solid var(--line);}
+  td{padding:7px 8px;border-bottom:1px solid var(--line);}
+  tr:last-child td{border-bottom:none;}
+  .badge{padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600;letter-spacing:0.03em;}
+  .badge.CRITICAL{background:rgba(239,74,94,0.15);color:var(--critical);}
+  .badge.HIGH{background:rgba(227,121,63,0.15);color:var(--high);}
+  .badge.MEDIUM{background:rgba(227,179,65,0.15);color:var(--medium);}
+  .badge.LOW{background:rgba(58,124,165,0.15);color:var(--low);}
+  .ip-mono{color:var(--text);}
+  .mini-bar-track{width:60px;height:5px;background:var(--panel-2);border-radius:3px;display:inline-block;overflow:hidden;vertical-align:middle;margin-left:6px;}
+  .mini-bar-fill{height:100%;background:var(--critical);}
+
+  /* live feed */
+  .feed{max-height:520px;overflow-y:auto;font-family:var(--mono);font-size:11.5px;}
+  .feed-row{display:grid;grid-template-columns:96px 64px 100px 1fr 110px;gap:10px;
+    padding:8px 4px;border-bottom:1px solid var(--line);align-items:center;}
+  .feed-row:hover{background:var(--panel-2);}
+  .feed-row .ts{color:var(--muted);font-size:10.5px;}
+  .feed-row .sig{color:var(--text);}
+  .feed-row .ip{color:var(--accent);}
+  .feed-row .act{font-size:10px;text-align:right;color:var(--muted);}
+  .feed-head{display:grid;grid-template-columns:96px 64px 100px 1fr 110px;gap:10px;
+    padding:0 4px 8px;font-family:var(--mono);font-size:10px;text-transform:uppercase;
+    letter-spacing:0.06em;color:var(--muted);border-bottom:1px solid var(--line);}
+
+  /* response log */
+  .response-log{font-family:var(--mono);font-size:11.5px;display:flex;flex-direction:column;gap:8px;}
+  .resp-item{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;background:var(--panel-2);
+    border-radius:5px;border-left:2px solid var(--critical);}
+  .resp-item .icon{color:var(--critical);font-size:13px;}
+  .resp-item .body{flex:1;}
+  .resp-item .ip{color:var(--accent);font-weight:600;}
+  .resp-item .meta{color:var(--muted);font-size:10.5px;margin-top:3px;}
+
+  .footer-note{margin-top:6px;font-family:var(--mono);font-size:10.5px;color:var(--muted);
+    text-align:center;padding-top:14px;border-top:1px solid var(--line);}
+
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-track{background:var(--panel);}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px;}
+</style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">NS</div>
+      <div>
+        <h1>NIDS OPERATIONS CONSOLE</h1>
+        <p>SURICATA SENSOR &middot; eth0 &middot; HOME_NET 192.168.1.0/24</p>
+      </div>
+    </div>
+    <div class="status-pill"><span class="dot"></span> MONITORING ACTIVE</div>
+  </div>
+
+  <div class="kpis" id="kpiRow"></div>
+
+  <div class="grid">
+    <div class="col-left">
+      <div class="panel">
+        <h2>ALERT VOLUME &middot; 24H <span class="tag" id="totalAlertsTag">0 EVENTS</span></h2>
+        <svg id="timelineChart" viewBox="0 0 760 140" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div class="panel">
+        <h2>LIVE ALERT FEED <span class="tag">REAL-TIME</span></h2>
+        <div class="feed-head">
+          <div>TIME</div><div>SEV</div><div>SOURCE IP</div><div>SIGNATURE</div><div>ACTION</div>
+        </div>
+        <div class="feed" id="feedBody"></div>
+      </div>
+    </div>
+
+    <div class="col-right">
+      <div class="panel">
+        <h2>SEVERITY DISTRIBUTION</h2>
+        <div class="sev-bars" id="sevBars"></div>
+      </div>
+
+      <div class="panel">
+        <h2>TOP SOURCE IPS</h2>
+        <table id="topIpTable">
+          <thead><tr><th>Source IP</th><th>Events</th><th>Top Signature</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <h2>AUTOMATED RESPONSE LOG <span class="tag" id="blockTag">0 ACTIONS</span></h2>
+        <div class="response-log" id="responseLog"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-note">Data source: /var/log/suricata/eve.json &rarr; nids_monitor.py &rarr; incidents.csv &middot; Generated for demonstration from a 24h simulated traffic sample</div>
+
+<script id="incident-data" type="application/json">__DATA__</script>
+<script>
+const incidents = JSON.parse(document.getElementById('incident-data').textContent);
+
+const SEV_COLOR = {CRITICAL:'#ef4a5e', HIGH:'#e3793f', MEDIUM:'#e3b341', LOW:'#3a7ca5'};
+const SEV_ORDER = ['CRITICAL','HIGH','MEDIUM','LOW'];
+
+// ---------- KPI row ----------
+const counts = {CRITICAL:0,HIGH:0,MEDIUM:0,LOW:0};
+incidents.forEach(i => counts[i.severity] = (counts[i.severity]||0) + 1);
+const blockedActions = incidents.filter(i => i.action && i.action.includes('block'));
+const uniqueBlockedIps = new Set(blockedActions.map(i=>i.src_ip));
+
+const kpiRow = document.getElementById('kpiRow');
+const kpiDefs = [
+  {label:'Total Alerts', value: incidents.length, cls:'', sub: 'last 24 hours'},
+  {label:'Critical', value: counts.CRITICAL, cls:'crit', sub: 'immediate response'},
+  {label:'High', value: counts.HIGH, cls:'high', sub: 'elevated risk'},
+  {label:'Medium / Low', value: counts.MEDIUM + counts.LOW, cls:'med', sub: 'monitored'},
+  {label:'IPs Auto-Blocked', value: uniqueBlockedIps.size, cls:'blocked', sub: 'active response engine'},
+];
+kpiRow.innerHTML = kpiDefs.map(k => `
+  <div class="kpi ${k.cls}">
+    <div class="label">${k.label}</div>
+    <div class="value">${k.value}</div>
+    <div class="sub">${k.sub}</div>
+  </div>`).join('');
+
+document.getElementById('totalAlertsTag').textContent = incidents.length + ' EVENTS';
+document.getElementById('blockTag').textContent = blockedActions.length + ' ACTIONS';
+
+// ---------- Severity bars ----------
+const sevBars = document.getElementById('sevBars');
+const maxCount = Math.max(...SEV_ORDER.map(s=>counts[s]||0), 1);
+sevBars.innerHTML = SEV_ORDER.map(s => `
+  <div class="sev-row">
+    <div class="name">${s}</div>
+    <div class="bar-track"><div class="bar-fill" style="width:${(counts[s]||0)/maxCount*100}%;background:${SEV_COLOR[s]}"></div></div>
+    <div class="count">${counts[s]||0}</div>
+  </div>`).join('');
+
+// ---------- Top source IPs ----------
+const ipMap = {};
+incidents.forEach(i => {
+  if (!ipMap[i.src_ip]) ipMap[i.src_ip] = {count:0, sigs:{}};
+  ipMap[i.src_ip].count++;
+  ipMap[i.src_ip].sigs[i.signature] = (ipMap[i.src_ip].sigs[i.signature]||0)+1;
+});
+const topIps = Object.entries(ipMap).sort((a,b)=>b[1].count-a[1].count).slice(0,8);
+const maxIpCount = topIps.length ? topIps[0][1].count : 1;
+const tbody = document.querySelector('#topIpTable tbody');
+tbody.innerHTML = topIps.map(([ip,data]) => {
+  const topSig = Object.entries(data.sigs).sort((a,b)=>b[1]-a[1])[0][0].replace('NIDS - ','');
+  return `<tr>
+    <td class="ip-mono">${ip}</td>
+    <td>${data.count}<span class="mini-bar-track"><span class="mini-bar-fill" style="width:${data.count/maxIpCount*100}%"></span></span></td>
+    <td style="color:var(--muted);font-size:10.5px;">${topSig}</td>
+  </tr>`;
+}).join('');
+
+// ---------- Live feed (most recent first) ----------
+const feedBody = document.getElementById('feedBody');
+const sorted = [...incidents].sort((a,b)=> new Date(b.timestamp) - new Date(a.timestamp));
+feedBody.innerHTML = sorted.slice(0,80).map(i => {
+  const t = new Date(i.timestamp);
+  const ts = t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  return `<div class="feed-row">
+    <div class="ts">${ts}</div>
+    <div><span class="badge ${i.severity}">${i.severity}</span></div>
+    <div class="ip">${i.src_ip}</div>
+    <div class="sig">${i.signature.replace('NIDS - ','')}</div>
+    <div class="act">${i.action || 'logged'}</div>
+  </div>`;
+}).join('');
+
+// ---------- Response log ----------
+const respLog = document.getElementById('responseLog');
+const blocks = incidents.filter(i => i.action && i.action.startsWith('blocked'));
+const seen = new Set();
+const uniqueBlocks = blocks.filter(b => {
+  if (seen.has(b.src_ip)) return false;
+  seen.add(b.src_ip);
+  return true;
+});
+respLog.innerHTML = uniqueBlocks.length ? uniqueBlocks.map(b => `
+  <div class="resp-item">
+    <div class="icon">&#9888;</div>
+    <div class="body">
+      <div><span class="ip">${b.src_ip}</span> auto-blocked (iptables DROP, 30 min)</div>
+      <div class="meta">Trigger: ${b.signature.replace('NIDS - ','')} &middot; ${new Date(b.timestamp).toLocaleString()}</div>
+    </div>
+  </div>`).join('') : '<div style="color:var(--muted);font-family:var(--mono);font-size:11px;">No active blocks.</div>';
+
+// ---------- Timeline chart (alerts per hour, stacked by severity) ----------
+const svg = document.getElementById('timelineChart');
+const W = 760, H = 140, PAD_L = 30, PAD_B = 18, PAD_T = 6;
+const buckets = {};
+incidents.forEach(i => {
+  const d = new Date(i.timestamp);
+  const key = d.toISOString().slice(0,13); // hour bucket
+  if (!buckets[key]) buckets[key] = {CRITICAL:0,HIGH:0,MEDIUM:0,LOW:0};
+  buckets[key][i.severity]++;
+});
+const hours = Object.keys(buckets).sort();
+const totals = hours.map(h => SEV_ORDER.reduce((s,k)=>s+buckets[h][k],0));
+const maxTotal = Math.max(...totals, 1);
+const plotW = W - PAD_L - 10;
+const plotH = H - PAD_T - PAD_B;
+const barW = Math.max(plotW / hours.length - 4, 3);
+
+let svgContent = `<line x1="${PAD_L}" y1="${PAD_T}" x2="${PAD_L}" y2="${H-PAD_B}" stroke="#1f2c30"/>`;
+svgContent += `<line x1="${PAD_L}" y1="${H-PAD_B}" x2="${W}" y2="${H-PAD_B}" stroke="#1f2c30"/>`;
+[0,0.5,1].forEach(f => {
+  const y = H - PAD_B - f*plotH;
+  svgContent += `<text x="2" y="${y+3}" fill="#5e7a78" font-size="9" font-family="monospace">${Math.round(f*maxTotal)}</text>`;
+});
+
+hours.forEach((h, idx) => {
+  const x = PAD_L + idx * (plotW/hours.length) + 2;
+  let yCursor = H - PAD_B;
+  SEV_ORDER.slice().reverse().forEach(sev => {
+    const v = buckets[h][sev];
+    if (!v) return;
+    const segH = (v/maxTotal) * plotH;
+    yCursor -= segH;
+    svgContent += `<rect x="${x}" y="${yCursor}" width="${barW}" height="${segH}" fill="${SEV_COLOR[sev]}" opacity="0.9" rx="1"/>`;
+  });
+});
+svg.innerHTML = svgContent;
+</script>
+</body>
+</html>

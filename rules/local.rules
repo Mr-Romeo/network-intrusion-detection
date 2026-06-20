@@ -1,0 +1,135 @@
+# =============================================================================
+# local.rules — Custom Suricata Detection Rules
+# Project: Network Intrusion Detection System
+#
+# Install:
+#   sudo cp local.rules /etc/suricata/rules/local.rules
+# Then add to suricata.yaml under rule-files:
+#   - local.rules
+# Reload:
+#   sudo systemctl restart suricata
+#
+# Rule SID ranges:
+#   1000000-1000099  Reconnaissance / Scanning
+#   1000100-1000199  Brute Force / Credential Attacks
+#   1000200-1000299  Web Application Attacks
+#   1000300-1000399  Malware / C2 / Exfiltration
+#   1000400-1000499  Policy Violations / Anomalies
+#   1000500-1000599  DoS / Flooding
+# =============================================================================
+
+# -----------------------------------------------------------------------
+# RECONNAISSANCE / SCANNING
+# -----------------------------------------------------------------------
+
+# Detect Nmap TCP SYN scan (many SYNs to many ports from one source)
+alert tcp any any -> $HOME_NET any (msg:"NIDS - Possible Nmap SYN Scan Detected"; flags:S; threshold:type both, track by_src, count 20, seconds 5; classtype:attempted-recon; sid:1000001; rev:2;)
+
+# Detect Nmap OS fingerprinting / NULL scan
+alert tcp any any -> $HOME_NET any (msg:"NIDS - TCP NULL Scan Detected"; flags:0; threshold:type both, track by_src, count 5, seconds 10; classtype:attempted-recon; sid:1000002; rev:1;)
+
+# Detect TCP XMAS scan
+alert tcp any any -> $HOME_NET any (msg:"NIDS - TCP XMAS Scan Detected"; flags:FPU; threshold:type both, track by_src, count 5, seconds 10; classtype:attempted-recon; sid:1000003; rev:1;)
+
+# Detect FIN scan
+alert tcp any any -> $HOME_NET any (msg:"NIDS - TCP FIN Scan Detected"; flags:F; threshold:type both, track by_src, count 5, seconds 10; classtype:attempted-recon; sid:1000004; rev:1;)
+
+# Detect ICMP ping sweep (host discovery)
+alert icmp any any -> $HOME_NET any (msg:"NIDS - ICMP Ping Sweep Detected"; itype:8; threshold:type both, track by_src, count 10, seconds 5; classtype:attempted-recon; sid:1000005; rev:1;)
+
+# Detect port scan against well-known sensitive ports
+alert tcp any any -> $HOME_NET [22,23,3389,445,1433,3306] (msg:"NIDS - Scan Against Sensitive Service Ports"; flags:S; threshold:type both, track by_src, count 5, seconds 10; classtype:attempted-recon; sid:1000006; rev:1;)
+
+# -----------------------------------------------------------------------
+# BRUTE FORCE / CREDENTIAL ATTACKS
+# -----------------------------------------------------------------------
+
+# SSH brute force (repeated connection attempts to port 22)
+alert tcp any any -> $HOME_NET 22 (msg:"NIDS - Possible SSH Brute Force Attack"; flags:S; threshold:type both, track by_src, count 5, seconds 60; classtype:attempted-admin; sid:1000101; rev:1;)
+
+# FTP brute force (repeated login attempts)
+alert tcp any any -> $HOME_NET 21 (msg:"NIDS - Possible FTP Brute Force Attack"; content:"USER"; nocase; threshold:type both, track by_src, count 5, seconds 60; classtype:attempted-admin; sid:1000102; rev:1;)
+
+# RDP brute force
+alert tcp any any -> $HOME_NET 3389 (msg:"NIDS - Possible RDP Brute Force Attack"; flags:S; threshold:type both, track by_src, count 5, seconds 60; classtype:attempted-admin; sid:1000103; rev:1;)
+
+# HTTP basic auth brute force
+alert http any any -> $HOME_NET any (msg:"NIDS - HTTP Basic Auth Brute Force Attempt"; flow:to_server,established; http.header_names; content:"Authorization"; threshold:type both, track by_src, count 10, seconds 30; classtype:attempted-admin; sid:1000104; rev:1;)
+
+# MySQL brute force
+alert tcp any any -> $HOME_NET 3306 (msg:"NIDS - Possible MySQL Brute Force Attack"; flags:S; threshold:type both, track by_src, count 5, seconds 60; classtype:attempted-admin; sid:1000105; rev:1;)
+
+# -----------------------------------------------------------------------
+# WEB APPLICATION ATTACKS
+# -----------------------------------------------------------------------
+
+# SQL Injection attempt - UNION SELECT
+alert http any any -> $HOME_NET any (msg:"NIDS - SQL Injection Attempt (UNION SELECT)"; flow:to_server,established; http.uri; content:"UNION"; nocase; content:"SELECT"; nocase; distance:0; classtype:web-application-attack; sid:1000201; rev:1;)
+
+# SQL Injection attempt - common payload markers
+alert http any any -> $HOME_NET any (msg:"NIDS - SQL Injection Attempt (OR 1=1)"; flow:to_server,established; http.uri; pcre:"/(\%27)|(\')|(\-\-)|(\%23)|(#)/i"; classtype:web-application-attack; sid:1000202; rev:1;)
+
+# Cross-Site Scripting (XSS) attempt
+alert http any any -> $HOME_NET any (msg:"NIDS - Possible XSS Attempt"; flow:to_server,established; http.uri; content:"<script"; nocase; classtype:web-application-attack; sid:1000203; rev:1;)
+
+# Directory traversal attempt
+alert http any any -> $HOME_NET any (msg:"NIDS - Directory Traversal Attempt"; flow:to_server,established; http.uri; content:"../"; classtype:web-application-attack; sid:1000204; rev:1;)
+
+# Remote command injection attempt
+alert http any any -> $HOME_NET any (msg:"NIDS - Possible Command Injection Attempt"; flow:to_server,established; http.uri; pcre:"/(\;|\||\`|\$\()\s*(cat|ls|wget|curl|nc|bash|sh|whoami|id)\b/i"; classtype:web-application-attack; sid:1000205; rev:1;)
+
+# Suspicious User-Agent (common scanner / exploit tool signatures)
+alert http any any -> $HOME_NET any (msg:"NIDS - Suspicious Scanner User-Agent Detected"; flow:to_server,established; http.user_agent; content:"sqlmap"; nocase; classtype:web-application-attack; sid:1000206; rev:1;)
+alert http any any -> $HOME_NET any (msg:"NIDS - Suspicious Scanner User-Agent Detected (nikto)"; flow:to_server,established; http.user_agent; content:"Nikto"; nocase; classtype:web-application-attack; sid:1000207; rev:1;)
+alert http any any -> $HOME_NET any (msg:"NIDS - Suspicious Scanner User-Agent Detected (gobuster/dirbuster)"; flow:to_server,established; http.user_agent; pcre:"/gobuster|dirbuster|wfuzz/i"; classtype:web-application-attack; sid:1000208; rev:1;)
+
+# -----------------------------------------------------------------------
+# MALWARE / C2 / EXFILTRATION
+# -----------------------------------------------------------------------
+
+# DNS query for suspicious TLDs often used by malware C2
+alert dns any any -> any any (msg:"NIDS - DNS Query to Suspicious TLD"; dns.query; pcre:"/\.(top|xyz|tk|gq|ml)$/i"; classtype:bad-unknown; sid:1000301; rev:1;)
+
+# Unusually long DNS query (possible DNS tunneling / exfiltration)
+alert dns any any -> any any (msg:"NIDS - Possible DNS Tunneling (long query)"; dns.query; dsize:>60; classtype:bad-unknown; sid:1000302; rev:1;)
+
+# Outbound connection to common C2/backdoor ports
+alert tcp $HOME_NET any -> any [4444,1337,31337] (msg:"NIDS - Outbound Connection to Known Backdoor Port"; flags:S; classtype:trojan-activity; sid:1000303; rev:1;)
+
+# Large outbound data transfer (possible exfiltration) - tune bytes for your env
+alert tcp $HOME_NET any -> !$HOME_NET any (msg:"NIDS - Large Outbound Data Transfer (possible exfiltration)"; flow:to_server,established; dsize:>10000; threshold:type both, track by_src, count 5, seconds 60; classtype:policy-violation; sid:1000304; rev:1;)
+
+# -----------------------------------------------------------------------
+# POLICY VIOLATIONS / ANOMALIES
+# -----------------------------------------------------------------------
+
+# Telnet usage (insecure protocol)
+alert tcp $HOME_NET any -> any 23 (msg:"NIDS - Insecure Telnet Protocol Usage Detected"; flow:to_server,established; classtype:policy-violation; sid:1000401; rev:1;)
+
+# Plaintext FTP login
+alert tcp $HOME_NET any -> any 21 (msg:"NIDS - Plaintext FTP Login Detected"; flow:to_server,established; content:"USER"; nocase; classtype:policy-violation; sid:1000402; rev:1;)
+
+# Unencrypted HTTP Basic Auth credentials in transit
+alert http $HOME_NET any -> any any (msg:"NIDS - Credentials Sent Over Unencrypted HTTP"; flow:to_server,established; http.header_names; content:"Authorization"; classtype:policy-violation; sid:1000403; rev:1;)
+
+# -----------------------------------------------------------------------
+# DoS / FLOODING
+# -----------------------------------------------------------------------
+
+# TCP SYN flood toward a single host
+alert tcp any any -> $HOME_NET any (msg:"NIDS - Possible TCP SYN Flood"; flags:S; threshold:type both, track by_dst, count 100, seconds 5; classtype:attempted-dos; sid:1000501; rev:1;)
+
+# ICMP flood
+alert icmp any any -> $HOME_NET any (msg:"NIDS - Possible ICMP Flood"; itype:8; threshold:type both, track by_dst, count 50, seconds 5; classtype:attempted-dos; sid:1000502; rev:1;)
+
+# UDP flood
+alert udp any any -> $HOME_NET any (msg:"NIDS - Possible UDP Flood"; threshold:type both, track by_dst, count 100, seconds 5; classtype:attempted-dos; sid:1000503; rev:1;)
+
+# =============================================================================
+# NOTES FOR TUNING:
+#  - $HOME_NET and $EXTERNAL_NET are defined in /etc/suricata/suricata.yaml
+#  - threshold values (count/seconds) are starting points; tune to your
+#    network's normal baseline to reduce false positives.
+#  - These rules complement (not replace) the Emerging Threats Open ruleset
+#    pulled in via `suricata-update`.
+# =============================================================================

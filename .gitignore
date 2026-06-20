@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+
+# Suricata logs
+*.log
+eve.json
+fast.log
+stats.log
+
+# Generated data
+incidents.csv
+incidents.log
+
+# System files
+*.pid
+
+# Virtual environments
+venv/
+.env
+
+# OS files
+.DS_Store

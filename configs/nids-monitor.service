@@ -1,0 +1,30 @@
+[Unit]
+Description=NIDS Continuous Monitoring and Automated Response Engine
+After=suricata.service network.target
+Requires=suricata.service
+
+[Service]
+Type=simple
+# Use --active to enable real iptables blocking; omit for dry-run/simulation
+ExecStart=/usr/bin/python3 /opt/nids-project/scripts/nids_monitor.py --eve /var/log/suricata/eve.json
+WorkingDirectory=/opt/nids-project/scripts
+Restart=on-failure
+RestartSec=5
+User=root
+StandardOutput=append:/var/log/nids-monitor.log
+StandardError=append:/var/log/nids-monitor.log
+
+[Install]
+WantedBy=multi-user.target
+
+# -----------------------------------------------------------------------
+# INSTALL INSTRUCTIONS:
+#   sudo mkdir -p /opt/nids-project
+#   sudo cp -r ../scripts ../rules ../configs /opt/nids-project/
+#   sudo cp nids-monitor.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable nids-monitor
+#   sudo systemctl start nids-monitor
+#   sudo systemctl status nids-monitor
+#   journalctl -u nids-monitor -f          # live logs
+# -----------------------------------------------------------------------
